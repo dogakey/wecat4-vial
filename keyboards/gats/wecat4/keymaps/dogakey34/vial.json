@@ -82,6 +82,11 @@
       "name": "SPC_NAV",
       "title": "Space: 톡 = Space(곧바로 다시 누르면 반복), 200ms 누름 = 편집 레이어(4)",
       "shortName": "SpcNav"
+    },
+    {
+      "name": "WDEL_NAV",
+      "title": "단어 지우기: 톡 = Option/Ctrl+Backspace(곧바로 다시 누르면 반복), 220ms 누름 = 편집 레이어(4)",
+      "shortName": "WDel"
     }
   ],
   "layouts": {

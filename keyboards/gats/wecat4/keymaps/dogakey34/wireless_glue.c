@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// 제조사 무선 모듈(libmodule.a) 연동 및 인디케이터 제어
-// - 3단 스위치: BT / 유선 / 2.4G
-// - QK_KB_0~2: BT1~3 (탭: 전환, 3초: 페어링)
-// - QK_KB_5: 2.4G 페어링, QK_KB_7: 배터리 잔량, QK_KB_8: 충전 상태
-// - QK_KB_9: 초절전, QK_KB_10: 공장 초기화(3초), QK_KB_11: 레인보우 효과
+// Glue to the vendor wireless module (libmodule.a) and indicators. / 제조사 무선 모듈(libmodule.a) 연동과 표시등.
+// - 3-way switch / 3단 스위치: BT / wired 유선 / 2.4G
+// - QK_KB_0~2: BT1~3 (tap switch, 3 s pair / 톡 전환, 3초 페어링)
+// - QK_KB_5: 2.4G pairing 페어링, QK_KB_7: battery level 배터리 잔량, QK_KB_8: charge state 충전 상태
+// - QK_KB_9: deep sleep 초절전, QK_KB_10: factory reset (3 s) 공장 초기화, QK_KB_11: rainbow 레인보우
 #include QMK_KEYBOARD_H
 #include "wireless.h"
 #include "usb_main.h"
 
-// 하드웨어 모드 스위치 핀 (BT=0,1 / 2.4G=1,0 / USB=1,1)
+// Mode switch pins / 모드 스위치 핀 (BT=0,1 / 2.4G=1,0 / USB=1,1)
 #ifndef WLS_MODE_PIN_A
 #    define WLS_MODE_PIN_A C14
 #endif
@@ -16,7 +16,7 @@
 #    define WLS_MODE_PIN_B C15
 #endif
 #ifndef CHRG_FULL_PIN
-#    define CHRG_FULL_PIN A15 // 완충 시 High
+#    define CHRG_FULL_PIN A15 // high when fully charged / 완충 시 High
 #endif
 
 #ifndef LOWBAT_PERCENT
@@ -34,10 +34,10 @@ enum { MODE_NONE = 0, MODE_BT, MODE_2G4, MODE_USB };
 static wireless_devs_t devs = {.now = DEVS_USB, .bt = DEVS_BT1, .wl = DEVS_2G4};
 static uint8_t         cur_mode;
 static uint16_t        press_time;
-static int8_t          held_k = -1; // 누름 판정 중인 QK_KB_n의 n (-1: 없음)
+static int8_t          held_k = -1; // n of the QK_KB_n being timed (-1: none) / 누름 판정 중인 QK_KB_n 의 n
 static bool            long_done;
 static uint32_t        show_bat_until, show_chrg_until;
-// 배터리 잔량 표본 이동평균 필터
+// Moving average of battery samples / 배터리 잔량 표본 이동평균
 #define BAT_SAMPLE_MS 3000
 #define BAT_AVG_N 8
 static uint8_t  bat_hist[BAT_AVG_N], bat_hist_n, bat_hist_i;
@@ -68,7 +68,7 @@ static void bat_track(void) {
     bat_hist[bat_hist_i] = raw;
     bat_hist_i           = (bat_hist_i + 1) % BAT_AVG_N;
     if (bat_hist_n < BAT_AVG_N) bat_hist_n++;
-    // 최근 값의 중앙값에서 15 넘게 벗어난 값은 평균에서 뺀다. 값이 실제로 바뀌면 여러 개가 따라와 중앙값이 옮겨 가므로 반영된다.
+    // Drop samples more than 15 away from the recent median. A real change moves the median, so it still shows. / 최근 중앙값에서 15 넘게 벗어난 값은 뺀다. 실제 변화는 중앙값이 따라가 반영된다.
     uint8_t sorted[BAT_AVG_N];
     for (uint8_t i = 0; i < bat_hist_n; i++) {
         uint8_t v = bat_hist[i], j = i;
@@ -86,13 +86,13 @@ static void bat_track(void) {
     bat_avg    = used ? sum / used : med;
 }
 
-// 2.4G 동글 접속 대기 루프 (PAIR_WINDOW_MS 동안 주기적 재전송)
+// 2.4G pairing loop, resent periodically for PAIR_WINDOW_MS / 2.4G 페어링을 PAIR_WINDOW_MS 동안 반복 전송
 #define PAIR_WINDOW_MS 60000
 #define PAIR_RETRY_MS 1500
 static uint32_t pair_until;
 static uint32_t pair_next;
 
-// EEPROM 마지막 BT 채널 로드/저장
+// Load/save the last BT channel in EEPROM / 마지막 BT 채널 EEPROM 읽기·저장
 static uint8_t load_last_bt(void) {
     uint8_t v = 0;
     eeconfig_read_kb_datablock(&v, 0, 1);
@@ -110,7 +110,7 @@ static uint8_t read_switch(void) {
     return MODE_NONE;
 }
 
-// 무선 모듈 호환: 무선은 6KRO, 유선은 NKRO 적용
+// Wireless uses 6KRO, wired uses NKRO / 무선 6KRO, 유선 NKRO
 static void set_nkro_for_mode(uint8_t mode) {
     bool want = (mode == MODE_USB);
     if (keymap_config.nkro != want) {
@@ -119,7 +119,7 @@ static void set_nkro_for_mode(uint8_t mode) {
     }
 }
 
-// 무선 전환/복귀 직후 채널 재전송 태스크
+// Resend the channel right after switching to or waking in wireless / 무선 전환·복귀 직후 채널 재전송
 static uint32_t reconn_at;
 static uint8_t  reconn_left;
 
@@ -166,17 +166,17 @@ static void apply_mode(uint8_t mode) {
     if (mode != MODE_NONE) set_nkro_for_mode(mode);
     switch (mode) {
         case MODE_USB:
-            // 유선 모드 PB1 LOW
+            // wired: PB1 low / 유선 PB1 LOW
             gpio_write_pin_low(B1);
             wireless_devs_change(now, DEVS_USB, false);
             break;
         case MODE_BT:
-            // 무선 모드 PB1 HIGH
+            // wireless: PB1 high / 무선 PB1 HIGH
             gpio_write_pin_high(B1);
             wireless_devs_change(now, load_last_bt(), false);
             break;
         case MODE_2G4:
-            // 무선 모드 PB1 HIGH
+            // wireless: PB1 high / 무선 PB1 HIGH
             gpio_write_pin_high(B1);
             wireless_devs_change(now, DEVS_2G4, false);
             break;
@@ -191,7 +191,7 @@ uint8_t wecat4_cur_mode(void) {
 }
 
 void keyboard_post_init_kb(void) {
-    // PB1 출력 설정 후 HIGH
+    // PB1 as output, high / PB1 출력 HIGH
     gpio_set_pin_output(B1);
     gpio_write_pin_high(B1);
 
@@ -200,14 +200,14 @@ void keyboard_post_init_kb(void) {
     gpio_set_pin_input_high(CHRG_FULL_PIN);
 
     wireless_init(&devs);
-    md_sleep_bt(true);  // 모듈 무선 절전 타이머 활성화
+    md_sleep_bt(true);  // enable the module's wireless sleep timer / 모듈 무선 절전 타이머 켬
     md_sleep_2g4(true);
 
-    // 드라이버 초기화 충돌 방지를 위해 첫 모드 적용은 pre_task에서 처리
+    // First mode is applied in pre_task to avoid clashing with driver init. / 드라이버 초기화와 겹치지 않게 첫 모드 적용은 pre_task 에서.
     keyboard_post_init_user();
 }
 
-// 길게 누르기: BT 3초 새 페어링, RESET 3초 공장 초기화
+// Long press: BT 3 s new pairing, RESET 3 s factory reset / 길게 누르기: BT 3초 새 페어링, RESET 3초 공장 초기화
 static void long_press_task(void) {
     if (held_k < 0 || long_done || timer_elapsed(press_time) < 3000) return;
     long_done   = true;
@@ -227,15 +227,15 @@ static void long_press_task(void) {
     }
 }
 
-// 무선 연결 상태 인디케이터 및 미연결 절전 타이머
+// Wireless connection indicator and sleep timer while unconnected / 무선 연결 표시와 미연결 절전 타이머
 #define CONN_WARN_MS 10000
 #define CONN_DONE_MS 1000
 #define CONN_SLEEP_MS 30000
-// 유선 모드 소등: 비활성 USB 또는 호스트 요청 시(0xD2)
+// Wired lighting off when USB is suspended or the host asks (0xD2) / 유선 소등: USB 절전 또는 호스트 요청(0xD2)
 static uint8_t lid;
 
 bool wecat4_lid_raw_hid(uint8_t *data) {
-    // 0xD3: 배터리 상태 진단
+    // 0xD3: battery diagnostics / 배터리 상태 진단
     if (data[0] == 0xD3) {
         uint32_t now_ms = timer_read32();
         memset(data + 1, 0, 31);
@@ -309,7 +309,7 @@ void wireless_pre_task(void) {
 
 void wireless_devs_change_kb(uint8_t old_devs, uint8_t new_devs, bool reset) {
     if (old_devs != new_devs) bat_reset();
-    // 유선 모드 PB1 LOW, 무선 모드 PB1 HIGH
+    // wired PB1 low, wireless PB1 high / 유선 PB1 LOW, 무선 PB1 HIGH
     if (new_devs == DEVS_USB) {
         gpio_write_pin_low(B1);
     } else {
@@ -318,12 +318,12 @@ void wireless_devs_change_kb(uint8_t old_devs, uint8_t new_devs, bool reset) {
     save_last_bt(new_devs);
 }
 
-// 절전 복귀 시 재연결 시도
+// Try to reconnect after waking / 절전 복귀 뒤 재연결
 void lpwr_wakeup_hook(void) {
     arm_reconnect();
 }
 
-// 유선 모드 절전 차단 (무선 모드만 LPWR_TIMEOUT 적용)
+// No sleep in wired mode (LPWR_TIMEOUT applies to wireless only) / 유선은 절전 안 함(LPWR_TIMEOUT 은 무선만)
 bool lpwr_is_allow_timeout_hook(void) {
     return wireless_get_devs().now != DEVS_USB;
 }
@@ -339,7 +339,7 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
             long_done = false;
         }
         if (k == 5 && cur_mode == MODE_2G4) pair_start();
-        // 채널 전환: 즉시 전환 명령 전송
+        // Channel switch: send at once / 채널 전환 즉시 전송
         if (k <= 2 && cur_mode == MODE_BT) {
             reconn_left = 0;
             wireless_devs_change(wireless_get_devs().now, DEVS_BT1 + k, false);
@@ -360,12 +360,12 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
         return false;
     }
 
-    // 릴리즈: 길게 누르기 판정 종료
+    // Release ends long-press timing / 떼면 길게 누르기 판정 끝
     if (held_k == k) held_k = -1;
     return false;
 }
 
-// ---- 인디케이터 ----
+// ---- Indicators / 표시등 ----
 static bool blink(uint16_t period) {
     return (timer_read32() / period) % 2;
 }
@@ -385,7 +385,7 @@ static void channel_led(uint8_t devs, bool on) {
     }
 }
 
-// 레이어 내 현재 연결 채널 키 LED 점멸
+// Blink the key of the connected channel on the current layer / 현재 레이어의 연결 채널 키 깜박임
 #define CONN_KEY_BLINK_MS 500
 static void blink_connected_key(uint8_t led_min, uint8_t led_max, uint8_t devs) {
     uint16_t kc;
@@ -419,7 +419,7 @@ bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {
         return false;
     }
 
-    // 배터리 잔량: Q~P 10단계 초록 (USB 모드는 노랑 점멸)
+    // Battery level: Q~P in 10 green steps (blinking yellow on USB) / 배터리 잔량: Q~P 10단계 초록(유선은 노랑 깜박임)
     if (timer_read32() < show_bat_until) {
         for (uint8_t i = led_min; i < led_max; i++) rgb_matrix_set_color(i, 0, 0, 0);
         if (now == DEVS_USB) {
@@ -428,17 +428,26 @@ bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {
             if (blink(250)) for (uint8_t c = 1; c <= 10; c++) set_rc(0, c, 200, 200, 200);
         } else {
             uint8_t n = (bat_avg + 9) / 10;
-            for (uint8_t c = 1; c <= 10 && c <= n; c++) set_rc(0, c, 0, 200, 0);
+            // The top lit key fades from white (1% of its 10%) to green (full 10%). / 맨 위 칸은 그 10% 안의 잔량에 따라 흰색→초록.
+            for (uint8_t c = 1; c <= 10 && c <= n; c++) {
+                if (c < n) {
+                    set_rc(0, c, 0, 200, 0);
+                } else {
+                    uint8_t t = bat_avg - (n - 1) * 10 - 1;
+                    uint8_t w = 200 * (9 - t) / 9;
+                    set_rc(0, c, w, 200, w);
+                }
+            }
         }
         return false;
     }
-    // 충전 상태: 빨강(충전 중) / 초록(완충)
+    // Charge state: red charging, green full / 충전 상태: 빨강 충전 중, 초록 완충
     if (timer_read32() < show_chrg_until) {
         bool full = gpio_read_pin(CHRG_FULL_PIN);
         for (uint8_t i = led_min; i < led_max; i++) rgb_matrix_set_color(i, full ? 0 : 200, full ? 200 : 0, 0);
         return false;
     }
-    // 채널 키 인디케이터 (BT1 빨강, BT2 초록, BT3 파랑, 2.4G 청록)
+    // Channel keys: BT1 red, BT2 green, BT3 blue, 2.4G teal / 채널 키: BT1 빨강, BT2 초록, BT3 파랑, 2.4G 청록
     bool    chan_key = held_k >= 0 && (held_k <= 2 || held_k == 5);
     uint8_t held_dev = held_k == 5 ? DEVS_2G4 : DEVS_BT1 + held_k;
     bool    pairing  = now != DEVS_USB && (*md_getp_state() == MD_STATE_PAIRING || pair_until);
@@ -452,7 +461,7 @@ bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {
     } else if (now != DEVS_USB && disc_since) {
         for (uint8_t i = led_min; i < led_max; i++) rgb_matrix_set_color(i, 0, 0, 0);
         if (timer_elapsed32(disc_since) < CONN_WARN_MS) {
-            // 연결 시도 인디케이터
+            // Connecting indicator / 연결 시도 표시
             if (now != DEVS_2G4) {
                 for (uint8_t d = DEVS_BT1; d <= DEVS_BT3; d++) {
                     if (d != now) channel_led(d, true);
@@ -460,7 +469,7 @@ bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {
             }
             channel_led(now, blink(250));
         } else {
-            // 연결 실패 경고 (어두운 빨강 점멸)
+            // Connection failed: dark red blink / 연결 실패: 어두운 빨강 깜박임
             if (blink(1000)) {
                 for (uint8_t i = led_min; i < led_max; i++) rgb_matrix_set_color(i, 80, 0, 0);
             }
@@ -472,12 +481,12 @@ bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {
     } else if (now != DEVS_USB && get_highest_layer(layer_state) > 0) {
         blink_connected_key(led_min, led_max, now);
     }
-    // 저배터리 인디케이터
+    // Low battery indicator / 저배터리 표시
     if (now != DEVS_USB && bat_known() && bat_avg <= LOWBAT_PERCENT && blink(500)) {
         set_rc(LOWBAT_ROW, LOWBAT_COL, 255, 0, 0);
     }
     return true;
 }
 
-// vial-qmk 심볼 호환용 더미 변수
+// Dummy symbols needed by vial-qmk / vial-qmk 심볼 호환용
 matrix_row_t matrix_previous[MATRIX_ROWS];
