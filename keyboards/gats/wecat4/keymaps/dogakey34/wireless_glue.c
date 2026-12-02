@@ -292,9 +292,16 @@ static void conn_track(void) {
     }
 }
 
+extern void last_matrix_activity_trigger(void);
+
 void wireless_pre_task(void) {
     static uint32_t t;
     static uint8_t  last;
+    // Keep backlight on while the wired host is awake (RGB_MATRIX_TIMEOUT applies to wireless only).
+    // Host sleep and lid-close dimming are handled separately by wired_dark().
+    // 유선은 호스트가 깨어 있는 동안 입력이 없어도 조명을 끄지 않는다(RGB_MATRIX_TIMEOUT 은 무선에만 적용).
+    // 호스트 절전·뚜껑 닫힘 소등은 wired_dark() 가 따로 끈다.
+    if (wireless_get_devs().now == DEVS_USB && !wired_dark()) last_matrix_activity_trigger();
     long_press_task();
     pair_task();
     reconnect_task();

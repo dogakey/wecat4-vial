@@ -48,6 +48,8 @@
 
 // Power saving: backlight off after 5 min idle, sleep after 30 min (wireless)
 // 절전: 5분 미사용 백라이트 끔, 30분 미사용 수면(무선)
+// Idle backlight timeout; wired mode refreshes activity in wireless_glue.c so it stays on.
+// 입력 없음 소등. 유선은 wireless_glue.c 가 활동 시각을 갱신해 적용되지 않는다.
 #define RGB_MATRIX_TIMEOUT 300000
 #define RGB_MATRIX_SLEEP
 #define LPWR_TIMEOUT 1800000

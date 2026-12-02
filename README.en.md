@@ -54,6 +54,8 @@ temporarily type Korean when in English mode)
 - While E/K is held, the letters (A-Z) are highlighted in green. On a tap, the language-switch blink below plays on release.
 - If E/K is released while another key pressed after it is still held (a fast roll), it is treated as a tap - that key is typed in the new language and the switch stays.
 - Vial custom key `HAN/ENG` (E/K) can be moved to another location. To restore its functionality to the original layout, replace it with its original key (capslock or right alt).
+- **macOS Hangul/English behavior**: from Korean, pressing the key switches to English immediately, and releasing it after typing English while holding returns to Korean. From English, a tap switches to Korean and typing while holding stays in English. Tapping twice quickly while macOS is in Korean re-syncs the keyboard's Hangul/English state to Korean (the keyboard cannot read macOS's input source). Holding the key alone for about 0.7 s or more turns on CapsLock, as on the Mac's own keyboard. CapsLock signals are spaced at least 220 ms apart so macOS does not drop them.
+- When wired (USB), the lighting stays on without input; it turns off when the computer sleeps.
 
 **Status Emphasis** - While a momentary layer or Shift/Ctrl/Win(Cmd) is held, keys which are
 available in that layer are lit and the other keys are turned off. This visualizes key availability.
@@ -175,7 +177,8 @@ A keymap for using the WECAT4 as a 34-key board (3 rows of 10 + 4 thumbs). Numbe
 |---|---|
 | `A` Ctrl · `S` Alt · `D` Gui · `F` Shift · `Z` Shift · `/` Shift | `J` Shift · `K` Gui · `L` Alt · `Enter` Ctrl · `M` Shift |
 
-- Tapping term is 220 ms. Same-hand rolls and presses right after typing stay letters (chordal hold, flow tap 150 ms), so fast typing rarely misfires.
+- Tapping term is 220 ms. Same-hand rolls stay letters (chordal hold). Flow tap, which forces a home-row key pressed right after another key to be a letter, is off (0 ms) by default.
+- In Korean typing, double consonants (ㅆ, ㄸ, ...) are often typed with the right-hand `J` Shift right after a right-hand vowel. With flow tap on, that Shift turns into a letter `j`, so fast typing can turn "왔다" into "와ㅓㅅ다". That is why flow tap is off. If home-row keys start acting as Ctrl, Alt or Cmd while you type English quickly, raise flow tap to about 30-60 ms in Vial's QMK Settings.
 - Tapping term and flow tap can be changed in Vial's QMK Settings. These defaults are written only on first flash or after a reset.
 
 **macOS / Windows mode** - switch with `B` (macOS) / `N` (Windows) on the function layer. Kept after power off.
