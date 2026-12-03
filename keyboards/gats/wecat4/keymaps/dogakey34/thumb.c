@@ -68,6 +68,7 @@
 #define HANGUL_MAC_LED_CHECK_MS 150
 #define HANGUL_MAC_DOUBLE_TAP_MS 350
 #define HANGUL_MAC_CAPS_THRESH_MS 440
+#define HANGUL_MAC_CAPS_CLEAN_MS 500
 #define HANGUL_WIN_HOLD_MS 10
 #define HANGUL_WIN_GAP_MS 10
 
@@ -238,6 +239,8 @@ static uint32_t mac_last_up_time;
 static uint8_t  mac_pulse_q;          // normal pulse queue / 일반 펄스 큐
 static uint8_t  mac_corr_pulse_q;     // LED-correction pulse queue (max 1 per sequence, not re-checked) / LED 보정 펄스 큐(시퀀스당 최대 1회, 재보정 안 함)
 static bool     mac_tx_is_corr;
+static bool     mac_clean_pending;    // residual CapsLock cleanup pulse pending / 잔류 캡스락 정리 펄스 대기 여부
+static bool     mac_tx_is_clean;      // current pulse in flight is a cleanup pulse / 현재 송신 중인 펄스가 정리 펄스인지 여부
 
 static uint8_t  mac_hg_mode;
 static uint32_t mac_hg_press_time;
@@ -250,6 +253,9 @@ static bool     mac_wait_keys;        // delay keys until hold-typing switch fin
 static bool     mac_led_check_armed;
 static uint32_t mac_led_check_time;
 static bool     mac_led_check_was_toggle;
+static bool     mac_caps_clean_armed;
+static uint32_t mac_caps_clean_time;
+static bool     mac_caps_intentional; // CapsLock was turned on intentionally via >= 440 ms hold / 의도한 C(440ms 이상)로 켠 캡스락 여부
 
 static bool hangul_is_mac(void) {
     return get_highest_layer(default_layer_state) == LAYER_MAC;
@@ -322,6 +328,22 @@ static void mac_arm_led_check(uint32_t now, bool was_toggle) {
     }
 }
 
+static void mac_arm_caps_clean(uint32_t now) {
+    mac_caps_clean_armed = true;
+    mac_caps_clean_time  = now;
+}
+
+static bool mac_caps_clean_should_fire(bool armed, uint32_t elapsed_ms, uint8_t tx_phase, uint8_t pulse_q, uint8_t corr_pulse_q, uint8_t q_len, bool wait_keys, bool led_check_armed, uint8_t hg_mode, bool host_caps_on, bool intentional_c) {
+    if (!armed) return false;
+    if (elapsed_ms < HANGUL_MAC_CAPS_CLEAN_MS) return false;
+    if (tx_phase != MAC_TX_IDLE || pulse_q != 0 || corr_pulse_q != 0 || q_len != 0 || wait_keys || led_check_armed || hg_mode != HG_MAC_IDLE) {
+        return false;
+    }
+    if (!host_caps_on) return false;
+    if (intentional_c) return false;
+    return true;
+}
+
 static void mac_try_cancel_redundant_pulses(void) {
     if (mac_pulse_q >= 2 && mac_corr_pulse_q == 0 && hg_q_len == 0 && !mac_wait_keys && !mac_led_check_armed && !mac_caps) {
         mac_pulse_q %= 2;
@@ -367,11 +389,16 @@ static void mac_force_release_caps(void) {
         mac_last_up_time    = now;
         mac_last_up_valid   = true;
         mac_tx_is_corr      = false;
+        mac_tx_is_clean     = false;
         mac_led_check_armed = false;
     }
-    mac_pulse_q      = 0;
-    mac_corr_pulse_q = 0;
-    mac_hg_mode      = HG_MAC_IDLE;
+    mac_pulse_q          = 0;
+    mac_corr_pulse_q     = 0;
+    mac_clean_pending    = false;
+    mac_tx_is_clean      = false;
+    mac_caps_clean_armed = false;
+    mac_caps_intentional = false;
+    mac_hg_mode          = HG_MAC_IDLE;
     hg_down          = false;
     mac_hg_b_restore = false;
     hg_typing        = false;
@@ -426,18 +453,41 @@ static void hangul_mac_step(void) {
     // 4. Cancel redundant pulse pairs when safe. / 안전한 경우에만 대기 중인 펄스 쌍 상쇄.
     mac_try_cancel_redundant_pulses();
 
+    // 4.5. Clean up residual CapsLock 500 ms after the last Han/Eng activity (max 1 per burst).
+    // 마지막 한/영 활동 후 500ms 경과 시 잔류 캡스락 정리(묶음당 최대 1회).
+    if (mac_caps_clean_armed && timer_elapsed32(mac_caps_clean_time) >= HANGUL_MAC_CAPS_CLEAN_MS && mac_tx_phase == MAC_TX_IDLE && mac_pulse_q == 0 && mac_corr_pulse_q == 0 && hg_q_len == 0 && !mac_wait_keys && !mac_led_check_armed && mac_hg_mode == HG_MAC_IDLE) {
+        bool fire = mac_caps_clean_should_fire(mac_caps_clean_armed, timer_elapsed32(mac_caps_clean_time), mac_tx_phase, mac_pulse_q, mac_corr_pulse_q, hg_q_len, mac_wait_keys, mac_led_check_armed, mac_hg_mode, host_keyboard_led_state().caps_lock, mac_caps_intentional);
+        mac_caps_clean_armed = false;
+        if (fire) {
+            mac_caps = true;
+            mac_corr_pulse_q++;
+            mac_clean_pending = true;
+        }
+    }
+
     // 5. CapsLock transmitter (guarantees every up-to-down gap >= 220 ms). / CapsLock 송신기(모든 뗌→누름 간격 220ms 이상 보장).
     if (mac_tx_phase == MAC_TX_PULSE_DOWN) {
         if (timer_elapsed32(mac_tx_timer) >= HANGUL_MAC_HOLD_MS) {
-            bool was_corr = mac_tx_is_corr;
+            bool was_corr  = mac_tx_is_corr;
+            bool was_clean = mac_tx_is_clean;
             unregister_code(KC_CAPS);
-            bool toggled      = mac_apply_up_to_model(HANGUL_MAC_HOLD_MS, false);
+            bool toggled;
+            if (was_clean) {
+                mac_caps = false;
+                toggled  = false;
+            } else {
+                toggled = mac_apply_up_to_model(HANGUL_MAC_HOLD_MS, false);
+            }
             mac_tx_phase      = MAC_TX_IDLE;
             mac_last_up_time  = now;
             mac_last_up_valid = true;
             mac_tx_is_corr    = false;
-            if (!was_corr) {
+            mac_tx_is_clean   = false;
+            if (!was_corr && !was_clean) {
                 mac_arm_led_check(now, toggled);
+            }
+            if (!was_clean) {
+                mac_arm_caps_clean(now);
             }
         }
     } else if (mac_tx_phase == MAC_TX_IDLE) {
@@ -446,9 +496,16 @@ static void hangul_mac_step(void) {
                 if (mac_corr_pulse_q > 0) {
                     mac_corr_pulse_q--;
                     mac_tx_is_corr = true;
+                    if (mac_clean_pending) {
+                        mac_clean_pending = false;
+                        mac_tx_is_clean   = true;
+                    } else {
+                        mac_tx_is_clean = false;
+                    }
                 } else {
                     mac_pulse_q--;
-                    mac_tx_is_corr = false;
+                    mac_tx_is_corr  = false;
+                    mac_tx_is_clean = false;
                 }
                 register_code(KC_CAPS);
                 mac_tx_phase = MAC_TX_PULSE_DOWN;
@@ -491,6 +548,7 @@ static bool hangul_mac_enter_b_mode(void) {
         mac_tx_phase      = MAC_TX_IDLE;
         mac_last_up_time  = now;
         mac_last_up_valid = true;
+        mac_arm_caps_clean(now);
         if (toggled) {
             just_switched = true;
         }
@@ -518,7 +576,8 @@ static bool hangul_mac_enter_b_mode(void) {
 static void hangul_mac_record(keyrecord_t *record) {
     uint32_t now = timer_read32();
     if (record->event.pressed) {
-        hg_down          = true;
+        mac_caps_intentional = false;
+        hg_down              = true;
         hg_typing        = false;
         hg_double_tapped = false;
         mac_hg_keypos    = record->event.key;
@@ -572,11 +631,13 @@ static void hangul_mac_record(keyrecord_t *record) {
             if (mac_tx_phase == MAC_TX_RAW_DOWN) {
                 uint32_t held_ms = timer_elapsed32(mac_raw_down_time);
                 unregister_code(KC_CAPS);
-                bool toggled      = mac_apply_up_to_model(held_ms, true);
-                mac_tx_phase      = MAC_TX_IDLE;
-                mac_last_up_time  = now;
-                mac_last_up_valid = true;
-                hg_is_korean      = mac_korean;
+                bool toggled         = mac_apply_up_to_model(held_ms, true);
+                mac_caps_intentional = mac_caps;
+                mac_tx_phase         = MAC_TX_IDLE;
+                mac_last_up_time     = now;
+                mac_last_up_valid    = true;
+                mac_arm_caps_clean(now);
+                hg_is_korean = mac_korean;
                 if (toggled) {
                     highlight_flash();
                 }

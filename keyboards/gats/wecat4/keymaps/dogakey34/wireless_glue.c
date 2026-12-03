@@ -335,8 +335,13 @@ bool lpwr_is_allow_timeout_hook(void) {
     return wireless_get_devs().now != DEVS_USB;
 }
 
+extern bool highlight_val_record(uint16_t keycode, keyrecord_t *record);
+
 bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
-    if (keycode < QK_KB_0 || keycode > QK_KB_11) return process_record_user(keycode, record);
+    if (keycode < QK_KB_0 || keycode > QK_KB_11) {
+        if (!process_record_user(keycode, record)) return false;
+        return highlight_val_record(keycode, record);
+    }
 
     uint8_t k = keycode - QK_KB_0;
     if (record->event.pressed) {

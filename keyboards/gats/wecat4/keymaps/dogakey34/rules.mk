@@ -11,4 +11,5 @@ CAPS_WORD_ENABLE    = yes
 # 제조사 무선 모듈 연동. USB 연결 중 절전 억제는 wireless_glue.c 에서 한다.
 include keyboards/gats/wecat4/wireless/wireless.mk
 SRC += wireless_glue.c highlight.c thumb.c
+LDFLAGS += -Wl,--wrap=ws2812_flush
 

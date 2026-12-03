@@ -194,17 +194,22 @@ A keymap for using the WECAT4 as a 34-key board (3 rows of 10 + 4 thumbs). Numbe
 
 | State | Lit keys | Color |
 |---|---|---|
-| Number layer | keys on that layer | yellow |
+| Number layer | keys on that layer | deep yellow |
 | Symbol layer | keys on that layer | apricot |
 | Edit layer | keys on that layer | red |
 | Function layer | keys on that layer | deep orange |
 | Cmd / Win / Ctrl held | common shortcuts on that OS | blue-grey / blue / teal |
 | Alt (Option) held | word move/delete, window switch | green |
 | Shift held | keys whose output changes with Shift | pink |
+| 2+ modifiers held | intersection of held modifiers' lists | lime green |
 | Han/Eng | that key grey when idle, white while held | |
 | Caps Lock on | the CapsLock key | white |
 
+- `Enter` is included in the Ctrl, Cmd, Alt (Option), and Shift highlight lists (not Win).
 - With no layer open, the Delete word key is a faint red, white while pressed.
+- Brightness keys adjust in ~25% proportional steps down to a minimum of `1` (use the RGB toggle key to turn lighting off). Highlight scaling uses ceiling division so non-zero channels stay at least `1` whenever `v > 0`.
+- Before flushing the 47 LEDs, if total R+G+B exceeds the USB current budget cap `(USB_BUDGET_MA - NON_LED_MA) * LED_MARGIN_PCT / 100 * 255 / MA_PER_CH255`, the whole frame is scaled down uniformly.
+- On macOS, if host Caps Lock remains lit 500 ms after the last Han/Eng activity and was not turned on by an intentional long hold (`>= 440 ms`), it is cleared automatically once per burst.
 - This version has no language-switch flash.
 - Debounce is eager 40 ms. This version also filters the `M` key once more (a re-press within 60 ms of release is ignored).
 
