@@ -24,7 +24,7 @@ in [Vial](https://get.vial.today/). Changes saved to hardware.
 | Bluetooth 3-channel (1-3), 3 seconds = new pairing | ✅ |
 | 2.4G dongle | ⚠️ (untested) |
 | Battery charge status/level indicator, power saving mode, 3 second press for factory reset | ⚠️ (untested) |
-| Backlight off after 5 minutes of inactivity, sleep after 30 minutes of inactivity (wireless) | ⚠️ (untested) |
+| Backlight off after 5 minutes of inactivity (except `dogakey34` wired), sleep after 30 minutes of inactivity (wireless) | ⚠️ (untested) |
 | Lighting off when computer sleeps or cable is unplugged | ⚠️ (untested) |
 
 Wireless depends on the manufacturer's published wireless libraries. See [NOTICE.md](NOTICE.md).
@@ -36,15 +36,14 @@ Wireless depends on the manufacturer's published wireless libraries. See [NOTICE
 | For | Close to the stock firmware | Users who want the E/K key and status emphasis | Users of a 34-key layout with home-row mods |
 | Vial/Wireless/RAINBOW | same | same | same |
 | Key layouts | same as original firmware | only the E/K(한영) key position differs - see below | 34-key layout (layers 0-6) |
-| E/K key | - | ✅ (⚠️ untested) | ✅ (thumb E/K, type while held, long-press cancel, double tap = Korean) |
+| E/K key | - | ✅ (⚠️ untested) | ✅ (thumb E/K, type while held, long-press cancel (Windows/Linux), double tap = Korean) |
 | Status Emphasis | - | ✅ | ✅ |
 | Blink on lang change | - | ✅ | - |
 | Anti-chattering (debounce) | standard defer 5ms | eager 30ms - input on press, filters jitter within 30ms | eager 40ms |
 
 ### dogakey features
 
-**E/K (한영) key** - tap to switch language, hold to transiently switch language. (hold down to
-temporarily type Korean when in English mode)
+**E/K (한영) key** - tap to switch language, hold to transiently switch language (e.g., hold down to type an English word while in Korean mode, then release to return to Korean).
 
 | Mode | E/K key location | Keycode | Displaced Key |
 |---|---|---|---|
@@ -54,8 +53,6 @@ temporarily type Korean when in English mode)
 - While E/K is held, the letters (A-Z) are highlighted in green. On a tap, the language-switch blink below plays on release.
 - If E/K is released while another key pressed after it is still held (a fast roll), it is treated as a tap - that key is typed in the new language and the switch stays.
 - Vial custom key `HAN/ENG` (E/K) can be moved to another location. To restore its functionality to the original layout, replace it with its original key (capslock or right alt).
-- **macOS Hangul/English behavior**: from Korean, pressing the key switches to English immediately, and releasing it after typing English while holding returns to Korean. From English, a tap switches to Korean and typing while holding stays in English. Tapping twice quickly while macOS is in Korean re-syncs the keyboard's Hangul/English state to Korean (the keyboard cannot read macOS's input source). Holding the key alone for about 0.7 s or more turns on CapsLock, as on the Mac's own keyboard. CapsLock signals are spaced at least 220 ms apart so macOS does not drop them.
-- When wired (USB), the lighting stays on without input; it turns off when the computer sleeps.
 
 **Status Emphasis** - While a momentary layer or Shift/Ctrl/Win(Cmd) is held, keys which are
 available in that layer are lit and the other keys are turned off. This visualizes key availability.
@@ -166,7 +163,7 @@ A keymap for using the WECAT4 as a 34-key board (3 rows of 10 + 4 thumbs). Numbe
 | Delete word | Delete one word (macOS Option+Backspace, Windows/Linux Ctrl+Backspace). Tap then hold to repeat | Edit layer (4) after 220 ms |
 | THUMB | One symbol (one-shot; layer 3 on macOS, 6 on Windows) | Number layer (2) at once |
 | Space | Space | Repeats Space (no delay) |
-| Han/Eng | Switch input language. Double tap = set to Korean | Type in the other language while held. Held over 250 ms with no other key = cancel the switch |
+| Han/Eng | Switch input language. Double tap within 350 ms = set to Korean | Type in the other language while held. Held alone: on Windows/Linux, `>= 250 ms` cancels the switch; on macOS, `>= 220 ms` passes raw CapsLock through (`>= 440 ms` marks intentional CapsLock; macOS itself latches CapsLock at ~0.7 s) |
 
 - Hold Delete word and THUMB together for the function layer (5), in either order.
 - Keys pressed while a thumb key is still being decided are queued and sent in order, so nothing gets reordered.
@@ -209,7 +206,9 @@ A keymap for using the WECAT4 as a 34-key board (3 rows of 10 + 4 thumbs). Numbe
 - With no layer open, the Delete word key is a faint red, white while pressed.
 - Brightness keys adjust in ~25% proportional steps down to a minimum of `1` (use the RGB toggle key to turn lighting off). Highlight scaling uses ceiling division so non-zero channels stay at least `1` whenever `v > 0`.
 - Before flushing the 47 LEDs, if total R+G+B exceeds the USB current budget cap `(USB_BUDGET_MA - NON_LED_MA) * LED_MARGIN_PCT / 100 * 255 / MA_PER_CH255`, the whole frame is scaled down uniformly.
+- **macOS Hangul/English behavior**: from Korean, pressing the key switches to English immediately, and releasing it after typing English while holding returns to Korean. From English, a tap switches to Korean and typing while holding stays in English. Double-tapping within 350 ms while macOS is in Korean re-syncs the keyboard's Hangul/English state to Korean (the keyboard cannot read macOS's input source). Holding the key alone for 220 ms or more passes raw CapsLock through (`>= 440 ms` marks an intentional CapsLock; macOS itself latches CapsLock after about 0.7 s). CapsLock signals are spaced at least 220 ms apart so macOS does not drop them.
 - On macOS, if host Caps Lock remains lit 500 ms after the last Han/Eng activity and was not turned on by an intentional long hold (`>= 440 ms`), it is cleared automatically once per burst.
+- When wired (USB), the lighting stays on without input; it turns off when the computer sleeps.
 - This version has no language-switch flash.
 - Debounce is eager 40 ms. This version also filters the `M` key once more (a re-press within 60 ms of release is ignored).
 
@@ -283,7 +282,7 @@ A keymap for using the WECAT4 as a 34-key board (3 rows of 10 + 4 thumbs). Numbe
 
 ## Flash the firmware
 
-From [Releases](../../releases), download `gats_wecat4_vial.bin` (standard), `gats_wecat4_dogakey.bin` (dogakey) or `gats_wecat4_dogakey34.bin` (34-key). If you do not use it wireless, `gats_wecat4_vial_wired.bin` also works. Check sha256 hash to validate file integrity.
+From [Releases](https://github.com/dogakey/wecat4-vial/releases), download `gats_wecat4_vial.bin` (standard), `gats_wecat4_dogakey.bin` (dogakey) or `gats_wecat4_dogakey34.bin` (34-key). If you do not use it wireless, `gats_wecat4_vial_wired.bin` also works. Check the sha256 hash listed on [Releases](https://github.com/dogakey/wecat4-vial/releases) to validate file integrity.
 
 **Enter bootloader**: Unplug the cable. Set the switch to wired. **While tab is pressed, plug it in.** The keyboard will appear as `342D:DFA0`(WB Device in DFU Mode). This is the same access method as the stock firmware. This will reset your existing keybinds.
 

@@ -8,6 +8,8 @@ GUTS WECAT4 — 44-key 40% keyboard, WB32FQ95, wired / Bluetooth / 2.4 GHz.
 Keymaps:
 
 * `vial` — wired + wireless (requires the vendor `wireless/libmodule.a`, fetched by `scripts/fetch_libmodule.sh`)
+* `dogakey` — wired + wireless, E/K key, status emphasis, language-switch blink, 30 ms eager debounce (requires `wireless/libmodule.a`)
+* `dogakey34` — wired + wireless, 34-key layout with home-row mods and thumb keys (requires `wireless/libmodule.a`)
 * `vial_wired` — wired only, GPL sources only
 
 Build (from a vial-qmk checkout after copying this folder to `keyboards/gats/wecat4`):
