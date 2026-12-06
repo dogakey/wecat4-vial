@@ -320,7 +320,15 @@ static bool mac_apply_up_to_model(uint32_t held_ms, bool intentional_c) {
     }
 }
 
+// 호스트 CapsLock LED 기반 보정·잔류 캡스락 정리는 무선(BLE·2.4G) 전용이다.
+// 유선 USB는 패킷 뭉침이 없고 맥 USB HID LED 리포트가 펄스 직후 켜짐으로 돌아와
+// 보정(+2펄스)과 정리(+1펄스)가 연쇄 발화해 4펄스 다중 전환을 일으킨다.
+static bool mac_led_feedback_enabled(void) {
+    return get_transport() != TRANSPORT_USB;
+}
+
 static void mac_arm_led_check(uint32_t now, bool was_toggle) {
+    if (!mac_led_feedback_enabled()) return;
     if (!mac_caps) {
         mac_led_check_armed      = true;
         mac_led_check_time       = now;
@@ -329,6 +337,7 @@ static void mac_arm_led_check(uint32_t now, bool was_toggle) {
 }
 
 static void mac_arm_caps_clean(uint32_t now) {
+    if (!mac_led_feedback_enabled()) return;
     mac_caps_clean_armed = true;
     mac_caps_clean_time  = now;
 }
@@ -436,7 +445,7 @@ static void hangul_mac_step(void) {
     // 2. Host CapsLock LED feedback check at pulse up + 150 ms (max 1 per sequence). / 펄스 뗌 + 150ms 호스트 CapsLock LED 피드백 보정(시퀀스당 최대 1회).
     if (mac_led_check_armed && mac_tx_phase == MAC_TX_IDLE && timer_elapsed32(mac_led_check_time) >= HANGUL_MAC_LED_CHECK_MS) {
         mac_led_check_armed = false;
-        if (!mac_caps && host_keyboard_led_state().caps_lock) {
+        if (mac_led_feedback_enabled() && !mac_caps && host_keyboard_led_state().caps_lock) {
             if (mac_led_check_was_toggle) {
                 mac_korean = !mac_korean;
             }
@@ -456,7 +465,7 @@ static void hangul_mac_step(void) {
     // 4.5. Clean up residual CapsLock 500 ms after the last Han/Eng activity (max 1 per burst).
     // 마지막 한/영 활동 후 500ms 경과 시 잔류 캡스락 정리(묶음당 최대 1회).
     if (mac_caps_clean_armed && timer_elapsed32(mac_caps_clean_time) >= HANGUL_MAC_CAPS_CLEAN_MS && mac_tx_phase == MAC_TX_IDLE && mac_pulse_q == 0 && mac_corr_pulse_q == 0 && hg_q_len == 0 && !mac_wait_keys && !mac_led_check_armed && mac_hg_mode == HG_MAC_IDLE) {
-        bool fire = mac_caps_clean_should_fire(mac_caps_clean_armed, timer_elapsed32(mac_caps_clean_time), mac_tx_phase, mac_pulse_q, mac_corr_pulse_q, hg_q_len, mac_wait_keys, mac_led_check_armed, mac_hg_mode, host_keyboard_led_state().caps_lock, mac_caps_intentional);
+        bool fire = mac_led_feedback_enabled() && mac_caps_clean_should_fire(mac_caps_clean_armed, timer_elapsed32(mac_caps_clean_time), mac_tx_phase, mac_pulse_q, mac_corr_pulse_q, hg_q_len, mac_wait_keys, mac_led_check_armed, mac_hg_mode, host_keyboard_led_state().caps_lock, mac_caps_intentional);
         mac_caps_clean_armed = false;
         if (fire) {
             mac_caps = true;
