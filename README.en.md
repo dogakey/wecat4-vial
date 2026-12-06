@@ -200,9 +200,10 @@ A keymap for using the WECAT4 as a 34-key board (3 rows of 10 + 4 thumbs). Numbe
 | Shift held | keys whose output changes with Shift | pink |
 | 2+ modifiers held | intersection of held modifiers' lists | lime green |
 | Han/Eng | that key grey when idle, white while held | |
-| Caps Lock on | the CapsLock key | white |
+| Caps Lock on | `KC_CAPS` and Han/Eng keys | bright white (min brightness 128) |
 
 - `Enter` is included in the Ctrl, Cmd, Alt (Option), and Shift highlight lists (not Win).
+- The default rainbow flow effect (`Cycle Left/Right`) flows left-to-right in Windows/Linux mode and right-to-left in macOS mode.
 - With no layer open, the Delete word key is a faint red, white while pressed.
 - Brightness keys adjust in ~25% proportional steps down to a minimum of `1` (use the RGB toggle key to turn lighting off). Highlight scaling uses ceiling division so non-zero channels stay at least `1` whenever `v > 0`.
 - Before flushing the 47 LEDs, if total R+G+B exceeds the USB current budget cap `(USB_BUDGET_MA - NON_LED_MA) * LED_MARGIN_PCT / 100 * 255 / MA_PER_CH255`, the whole frame is scaled down uniformly.
@@ -325,6 +326,12 @@ QMK_HOME=$PWD/vial-qmk ./scripts/build.sh vial
 | Mode switch | C14/C15(pull-up) |
 | USB | VID `0x342D`, PID `0xE47E` (identical to stock firmware) |
 
+
+## Changelog
+
+### v0.1.10-beta (`dogakey34`)
+- Light the Han/Eng key bright white alongside `KC_CAPS` while host Caps Lock is active, with a minimum brightness floor of `128`.
+- Reverse rainbow flow (`Cycle Left/Right`) to right-to-left in macOS mode (Layer 0); Windows/Linux mode keeps left-to-right.
 
 ## License
 

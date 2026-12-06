@@ -20,7 +20,7 @@
 //     Windows Alt  : Tab switch window, F4 close, ← → back/forward, Enter / 창 전환·닫기·뒤로·앞으로·Enter
 //   Shift: keys whose output changes with Shift + Enter / Shift 로 결과가 바뀌는 키·Enter, pink 분홍 (255,0,116)
 //   Modifier combo (2+ of Ctrl/Gui/Alt/Shift) / 수식키 겹침(2개 이상): lime green 연두 (200,255,0) — intersection of held modifier lists / 누른 수식키 목록의 교집합만 점등
-//   Caps Lock on (host LED) / 호스트 Caps Lock 켜짐: KC_CAPS key white 흰색 (200,200,200), kept over other states
+//   Caps Lock on (host LED) / 호스트 Caps Lock 켜짐: KC_CAPS and HANGUL keys white 흰색 (200,200,200), min brightness 128, kept over other states
 //   Layer keys (THUMB [3,5], WDEL_NAV [3,4]) show the color of the layer they opened.
 //     With no layer open, WDEL_NAV is dim red (8,0,0) and white while pressed.
 //   레이어 진입 키는 연 레이어의 색으로 켠다. 레이어가 없으면 단어 지우기 키는 가장 약한 빨강, 누르는 동안 흰색.
@@ -32,6 +32,7 @@
 // 배터리·연결 표시(wireless_glue.c)는 이 뒤에 그려 항상 우선한다.
 #include QMK_KEYBOARD_H
 #include <string.h>
+#include <lib/lib8tion/lib8tion.h>
 #include "ws2812.h"
 #include "wireless.h"
 #include "thumb.h"
@@ -278,6 +279,7 @@ static uint8_t dim(uint8_t c, uint8_t v) {
 #define ENTRY_WDEL_COL 4
 #define IDLE_KEY_R 8     // WDEL_NAV idle: dimmest red, scaled, at least 1 / 단어 지우기 키 평상시 가장 약한 빨강
 #define IDLE_PRESS_W 200 // WDEL_NAV pressed: white, scaled / 누르는 동안 흰색
+#define CAPS_MIN_VAL 128 // Minimum brightness for Caps Lock indicator keys (KC_CAPS, HANGUL; mid-range of 0..255) / 캡스락 표시 키(KC_CAPS·한/영) 최소 밝기(0~255 중간값)
 
 // Layer highlight colors before brightness scaling / 레이어 강조 색(밝기 적용 전)
 static void layer_rgb(uint8_t layer, uint8_t *r, uint8_t *g, uint8_t *b) {
@@ -323,7 +325,29 @@ static bool draw_entry_key(uint8_t i, uint8_t row, uint8_t col, uint8_t layer, u
     return true;
 }
 
+extern rgb_t rgb_matrix_hsv_to_rgb(hsv_t hsv);
+
+// Reverse Cycle Left/Right rainbow flow to right-to-left (x + time) in macOS mode.
+// Windows/Linux mode (LAYER_WIN) keeps the stock left-to-right effect (x - time).
+// Non-directional effects, status highlights, wireless indicators, and current limiting are unchanged.
+// 맥 모드에서 Cycle Left/Right 효과의 흐름을 우→좌(x + time)로 반전한다.
+// 리눅스/윈도우 모드(LAYER_WIN)에서는 stock 효과(x - time) 결과를 그대로 둔다.
+// 방향 없는 효과와 상태 강조(highlight)·무선 표시(wireless_glue)·전류 상한(__wrap_ws2812_flush)에는 손대지 않는다.
+static void mac_cycle_right_left(uint8_t led_min, uint8_t led_max) {
+    if (rgb_matrix_get_mode() != RGB_MATRIX_CYCLE_LEFT_RIGHT) return;
+    if (get_highest_layer(default_layer_state) == LAYER_WIN) return;
+    uint8_t time = scale16by8(g_rgb_timer, qadd8(rgb_matrix_config.speed / 4, 1));
+    hsv_t   hsv  = rgb_matrix_config.hsv;
+    for (uint8_t i = led_min; i < led_max; i++) {
+        if (!HAS_ANY_FLAGS(g_led_config.flags[i], rgb_matrix_config.flags)) continue;
+        hsv.h     = g_led_config.point[i].x + time;
+        rgb_t rgb = rgb_matrix_hsv_to_rgb(hsv);
+        rgb_matrix_set_color(i, rgb.r, rgb.g, rgb.b);
+    }
+}
+
 bool rgb_matrix_indicators_advanced_user(uint8_t led_min, uint8_t led_max) {
+    mac_cycle_right_left(led_min, led_max);
     highlight(led_min, led_max);
     return true;
 }
@@ -337,7 +361,7 @@ static void highlight(uint8_t led_min, uint8_t led_max) {
 
     uint8_t v         = rgb_matrix_get_val();
     uint8_t idle_g    = dim(40, v); // HANGUL idle grey (dim ceiling keeps >= 1 when v > 0) / 한/영 평상시 회색(dim 올림으로 v>0이면 최소 1)
-    uint8_t caps_v    = dim(200, v);
+    uint8_t caps_v    = dim(200, v < CAPS_MIN_VAL ? CAPS_MIN_VAL : v);
 
     if (state == HL_NONE) {
         for (uint8_t row = 0; row < MATRIX_ROWS; row++) {
@@ -346,7 +370,7 @@ static void highlight(uint8_t led_min, uint8_t led_max) {
                 if (i == NO_LED || i < led_min || i >= led_max) continue;
                 keypos_t pos    = {.row = row, .col = col};
                 uint16_t raw_kc = keymap_key_to_keycode(layer_switch_get_layer(pos), pos);
-                if (caps && basic_kc(raw_kc) == KC_CAPS) {
+                if (caps && (basic_kc(raw_kc) == KC_CAPS || raw_kc == HANGUL)) {
                     rgb_matrix_set_color(i, caps_v, caps_v, caps_v);
                 } else if (raw_kc == HANGUL) {
                     rgb_matrix_set_color(i, idle_g, idle_g, idle_g);
@@ -416,7 +440,7 @@ static void highlight(uint8_t led_min, uint8_t led_max) {
                     on = is_mods_key(mods, kc, win);
                 }
             }
-            if (caps && basic_kc(raw_kc) == KC_CAPS) {
+            if (caps && (basic_kc(raw_kc) == KC_CAPS || raw_kc == HANGUL)) {
                 rgb_matrix_set_color(i, caps_v, caps_v, caps_v);
             } else if (draw_entry_key(i, row, col, layer, v)) {
                 // Layer keys win over status lighting. / 진입 키는 상태 강조보다 우선.

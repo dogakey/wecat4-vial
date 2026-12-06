@@ -172,9 +172,10 @@ BT4·BT5·USB 키는 쓰지 않습니다(블루투스는 3채널, 유선은 옆�
 | Shift 누름 | Shift로 결과가 바뀌는 키 | 분홍 |
 | 수식키 2개 이상 겹침 | 눌린 수식키 목록의 교집합 키 | 연두 |
 | 한/영 | 평상시 그 키만 회색, 누르는 동안 그 키만 흰색 | |
-| Caps Lock 켜짐 | CapsLock 키 | 흰색 |
+| Caps Lock 켜짐 | `KC_CAPS` 키와 한/영 키 | 밝은 흰색(최소 밝기 128 유지) |
 
 - `Enter`는 Ctrl·Cmd·Alt(Option)·Shift 강조 목록에 포함됩니다(Win 제외).
+- 기본 무지개 효과(`Cycle Left/Right`)는 Windows/Linux 모드에서 왼쪽→오른쪽, macOS 모드에서 오른쪽→왼쪽으로 흐릅니다.
 - 레이어가 열려 있지 않을 때 단어 지우기 키는 아주 약한 빨강, 누르는 동안 흰색입니다.
 - 밝기 키는 약 25% 비율 단계로 오르내리며 최소값은 1입니다(끄기는 조명 켜기/끄기 키 사용). 강조색은 올림 계산으로 줄여 `v > 0`일 때 0이 아닌 채널이 완전히 꺼지지 않게 유지합니다.
 - 47개 LED 전체의 R+G+B 합이 USB 전류 예산 상한(`(USB_BUDGET_MA - NON_LED_MA) * LED_MARGIN_PCT / 100 * 255 / MA_PER_CH255`)을 넘으면 출력 직전에 프레임 전체를 같은 비율로 낮춥니다.
@@ -296,6 +297,12 @@ QMK_HOME=$PWD/vial-qmk ./scripts/build.sh vial
 | 무선 칩 연결 | UART3 C10(TX)/C11(RX) |
 | 모드 스위치 | C14/C15(풀업) |
 | USB | VID `0x342D`, PID `0xE47E`(원래 펌웨어와 같음) |
+
+## 변경 이력
+
+### v0.1.10-beta (`dogakey34`)
+- Caps Lock이 켜진 동안 한/영 키도 `KC_CAPS`와 함께 밝은 흰색으로 표시하고, 밝기가 낮을 때도 최소 밝기 `128`을 유지합니다.
+- macOS 모드(레이어 0)에서는 무지개 흐름(`Cycle Left/Right`)이 오른쪽→왼쪽으로 흐릅니다(Windows/Linux 모드는 기존 왼쪽→오른쪽 유지).
 
 ## 라이선스
 
